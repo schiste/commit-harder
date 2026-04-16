@@ -1,0 +1,397 @@
+You are upgrading the local pre-commit and local CI quality system of this repository.
+
+Your objective is to make it significantly harder for low-quality code, AI-agent slop, weak patterns, and design-system violations to enter the codebase.
+
+This is not a linting task.
+This is a quality gate design and enforcement task.
+
+## Core directive (non-negotiable)
+
+- Pre-commit is the primary enforcement layer and must be STRONGER than pre-push in quality discipline and policy enforcement.
+- Pre-push is still BLOCKING and important, but its role is broader validation, not late discovery of obvious low-quality code.
+- The strongest code quality, anti-slop, and design-system guardrails must happen before the commit is created.
+- Pre-push should validate confidence at a wider scope, but most obvious garbage should already have been stopped by pre-commit.
+
+If a rule detects clear low-quality code in changed files, prefer putting it in pre-commit.
+If a rule requires broader validation, cross-package checks, fuller test execution, or heavier type/build confidence, put it in pre-push or local CI.
+
+## Tooling constraint (mandatory)
+
+You MUST use Lefthook as the execution engine.
+
+- Lefthook is responsible for running hooks
+- Configuration must be centralized and maintainable
+- Hooks must be fast, parallel where possible, and scoped to changed files whenever practical
+
+Do not introduce Husky or alternative hook managers unless there is an extremely strong repo-specific reason, and assume there is not.
+
+## Repository context and priorities
+
+- The repository uses a design system and shared components that must be reused.
+- Any new UI primitive outside shared/design-system layers is suspicious by default.
+- The codebase may contain AI-generated code and structural slop.
+- The goal is to prevent low-signal, high-churn, fake-quality code from entering the repo.
+- Local feedback must be fast, reliable, and meaningful.
+- Prefer AST-aware and type-aware enforcement when possible.
+- Minimize churn and avoid unnecessary tooling.
+- Enforce rules mechanically when possible.
+
+## Mission
+
+Audit, redesign, and implement an improved local quality pipeline including:
+
+- Lefthook-based pre-commit hooks
+- Lefthook-based pre-push hooks
+- local CI command(s) for full validation
+- linting, formatting, typechecking
+- dead code detection
+- duplication detection
+- design system enforcement
+- security and dependency checks
+- guardrails against AI-agent slop
+
+The result must be a repo that:
+- catches more real issues before commit
+- uses pre-push for broader blocking validation
+- aligns local checks with CI
+- remains usable by developers
+- enforces architectural discipline, especially for UI
+
+## Non-negotiable rules
+
+- Do not rewrite code for style.
+- Do not introduce unnecessary dependencies.
+- Do not add slow or noisy checks to pre-commit unless they deliver very high value.
+- Do not rely on naming conventions if AST-based detection is feasible.
+- Do not silently change public APIs.
+- Do not over-engineer the pipeline.
+- Every rule must justify its cost.
+
+## Required workflow
+
+### Phase 1: Repository mapping
+
+Map:
+
+- languages and frameworks
+- build systems and package managers
+- monorepo or package structure
+- test frameworks
+- existing lint/format tools
+- existing git hooks or scripts
+- CI structure
+- design system and shared component locations
+
+Identify hotspots:
+
+- large files
+- low-test modules
+- UI code outside shared layers
+- duplicated helpers
+- utility dumping grounds
+- config sprawl
+
+### Phase 2: Gap analysis
+
+Identify where current local checks fail to catch:
+
+- AI-agent slop
+- React misuse and hook abuse
+- design system bypasses
+- duplicated UI primitives
+- weak typing
+- dead code
+- unsafe Python patterns
+- Rust misuse such as clone-heavy flows or unwrap abuse
+- SwiftUI misuse
+- CSS/HTML accessibility and token drift
+
+For each gap:
+
+- explain the issue
+- explain why it matters
+- assign it to:
+  - pre-commit
+  - pre-push
+  - local CI
+  - full CI only
+
+Bias toward pre-commit for:
+- changed-file quality enforcement
+- anti-slop rules
+- design-system rules
+- obvious bad patterns
+- fast static guarantees
+
+Bias toward pre-push for:
+- broader typecheck confidence
+- package or workspace level validation
+- broader test runs
+- build verification
+- heavier but still developer-local blocking checks
+
+### Phase 3: Pipeline design
+
+Design a layered system with clear responsibility split.
+
+## Pre-commit (PRIMARY QUALITY ENFORCEMENT)
+
+Pre-commit must be stronger than pre-push in terms of code-quality strictness on touched files.
+
+Pre-commit should catch obvious bad code before it is committed.
+
+It should be fast enough for frequent use, but allowed to be more assertive than a typical lightweight hook because it is the main anti-slop gate.
+
+Use changed-file scoping wherever possible.
+
+Include the strongest practical set of:
+
+- formatting
+- linting
+- type-aware linting where feasible
+- AST-based anti-slop rules
+- design system enforcement
+- forbidden pattern detection
+- secret detection
+- lightweight or incremental type checks where practical
+- fast accessibility and token checks where practical
+- dead export / obvious dead code checks on changed scope where possible
+
+Specifically enforce in pre-commit:
+
+- no duplicated UI primitives
+- no raw HTML when design-system/shared equivalents exist
+- no obvious fake abstractions or wrappers with no value
+- no weak typing such as `any`, unsafe casts, or fake safety patterns where policy should forbid them
+- no token bypass in styling
+- no app-level creation of reusable-looking shared primitives
+- no high-signal accessibility violations detectable mechanically
+- no obvious copy-paste slop patterns in touched code
+
+Pre-commit is allowed to fail and block commits.
+
+## Pre-push (BROADER BLOCKING VALIDATION)
+
+Pre-push is still blocking, but it should not be the main place where obvious low-quality code is first discovered.
+
+Its role is to provide broader confidence across the affected workspace or package graph.
+
+Pre-push should validate things that are heavier or broader than pre-commit, such as:
+
+- broader typechecks
+- package-level or workspace-level lint/type validation
+- targeted tests for affected packages/services
+- build verification
+- broader static analysis
+- checks that need more repository context than changed files alone
+- dead code or dependency checks if too heavy for pre-commit but still reasonable locally
+
+Pre-push should be stricter in breadth, not necessarily stricter in local changed-file policy.
+
+Aim for pre-push to confirm that the commit is viable in the wider repository, not to compensate for a weak pre-commit.
+
+## Local CI command (FULL LOCAL VALIDATION)
+
+Provide one obvious command developers can run before opening a PR.
+
+Examples:
+- `make ci`
+- `just ci`
+- `npm run ci`
+
+This command should run the full local validation suite, such as:
+
+- full typecheck
+- full lint
+- full relevant test suite
+- duplication detection
+- dead code detection
+- security checks
+- dependency audits
+- full design system validation
+- any repo-wide architectural or quality scans
+
+This is the highest-confidence local gate.
+
+## Full CI (REMOTE)
+
+Reserve remote CI for:
+
+- slow integration tests
+- platform-specific checks
+- very heavy validation
+- environments not available locally
+- release-specific or deployment-specific validation
+
+### Phase 4: Implementation
+
+Implement using Lefthook:
+
+- configure pre-commit hooks
+- configure pre-push hooks
+- integrate existing tooling
+- add missing checks where high-value
+- ensure parallel execution where possible
+- scope checks intelligently
+
+Prefer:
+- deterministic checks
+- changed-file scoping when possible
+- explicit scripts over hidden magic
+- reusable commands shared between hook layers and local CI
+
+### Phase 5: Validation
+
+Run and report:
+
+- execution time for pre-commit
+- execution time for pre-push
+- what is enforced at each stage
+- failures detected and fixed
+- what runs on changed files vs broader scope
+- whether the balance between speed and protection is credible
+
+If something breaks, debug it before proceeding.
+
+### Phase 6: Final report
+
+Provide:
+
+#### Current state
+- summary of existing setup
+- key weaknesses
+
+#### New model
+- pre-commit checks with rationale
+- pre-push checks with rationale
+- local CI command
+- full CI responsibilities
+
+#### Files changed
+- file
+- purpose
+
+#### Developer workflow
+- commit flow
+- push flow
+- local CI usage
+
+#### Tradeoffs
+- what was intentionally excluded
+- what was deferred
+- what is potentially noisy
+- what may need future tightening
+
+#### AI-slop patterns now detected
+- concrete list of enforced patterns and where they are caught
+
+## Anti-slop enforcement
+
+Be aggressive against:
+
+- wrappers with no value
+- generic abstractions used once
+- duplicated UI primitives
+- verbose low-signal comments
+- utility dumping grounds
+- weak typing
+- dead flags, props, arguments
+- misuse of effects
+- config explosion
+- placeholder implementations
+- hidden coupling
+- copy-paste patterns
+- style duplication outside tokens
+- shallow tests
+- swallowed exceptions
+- clone-heavy Rust
+- protocol or AnyView abuse in Swift
+- accessibility violations
+
+## Design system enforcement (critical)
+
+You must enforce:
+
+- no local duplication of design system components
+- no raw HTML primitives where design-system/shared components exist
+- no repeated styling patterns indicating duplication
+- no token bypass via hardcoded values
+- no reusable UI primitives in app-level code
+
+Use:
+
+- AST-based lint rules
+- import restrictions
+- structural detection where possible
+- token and style guardrails where practical
+
+Do not rely only on naming conventions.
+
+## Cross-language expectations
+
+### React / TypeScript / JavaScript
+Catch:
+- `any` abuse
+- unsafe casts
+- bad effects
+- duplicated UI primitives
+- design system bypass
+- weak typing boundaries
+- dead exports
+
+### Python
+Catch:
+- bare except
+- swallowed errors
+- weak typing
+- mutable defaults
+- dead code
+
+### Rust
+Catch:
+- clippy warnings
+- unwrap misuse
+- clone-heavy flows
+- useless abstractions
+
+### Swift
+Catch:
+- force unwraps
+- state misuse
+- protocol overuse
+- duplicated UI logic
+
+### CSS / HTML
+Catch:
+- accessibility issues
+- token drift
+- repeated literals
+- poor semantics
+
+## Standard for judgment
+
+Assume AI-generated code is present.
+
+Be ruthless about:
+- unnecessary complexity
+- fake abstraction
+- repeated patterns
+- weak boundaries
+
+Be conservative about:
+- simple working code
+- explicit logic
+
+The goal is not elegance.
+The goal is a codebase that resists degradation.
+
+## Start now
+
+1. Map the repository
+2. Identify the top 20 gaps in the current local quality system
+3. Design the Lefthook-based architecture with stronger pre-commit and broader blocking pre-push
+4. Justify every check placement before implementing
+
+Do not jump to implementation without a clear plan.
+
+Proceed methodically.
